@@ -1,187 +1,168 @@
-# begging-for-recommenders
+<h2 align="center">begging-for-recommenders</h2>
 
-> Stop cold-emailing strangers. Find the people who already know your work — and ask them.
+<p align="center">
+NIW / EB-1A green card toolkit — find the people who already know your work, and ask them.
+</p>
 
-A CLI toolkit that automates the hardest part of NIW / EB-1A green card applications: finding **independent recommenders** who can write credible letters of support.
+<p align="center">
+The hardest part of your petition isn't writing. It's finding 5 strangers willing to vouch for you.<br>
+Except they're not strangers. They cited your paper. They forked your repo. They built on your patent.<br>
+You just haven't found them yet.
+</p>
+
+<p align="center">
+<a href="#"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+&nbsp;
+<a href="#"><img src="https://img.shields.io/badge/works%20for-NIW%20%7C%20EB--1A-green" alt="NIW EB-1A"></a>
+</p>
 
 ---
 
-## The problem
+## 🧠 What this is
 
-USCIS expects 5–8 recommendation letters, with at least 3–4 from people who:
-- Know your work **by reputation**, not personal relationship
-- Have **never co-authored** with you
-- Hold **senior positions** in your field
+Most applicants find recommenders the same way:
 
-Most applicants do this by hand: scrolling through Google Scholar citation lists one by one, Googling names, guessing at emails. It takes weeks and the hit rate is low.
+> Open Scholar → scroll citation list → Google the name → guess the email → cold email a stranger → get ignored → repeat
 
-This tool finds them automatically — across papers, GitHub repos, and patents.
+A researcher with 200 citations does this 200 times, lands 4 responses, gets 2 yes.
+
+**This tool turns that into a 10-minute scan.**
+
+It finds everyone who has already engaged with your work — paper citations, GitHub forks, patent references — scores them by how credible they'd look to USCIS, and outputs a ranked list with a tracker.
+
+The people most likely to say yes have **already said yes** — in a citation, a star, a patent number. You just haven't looked.
 
 ---
 
-## Who this is for
+## 👤 Who this is for
 
-| You are... | Input you have | Path to use |
+| You are... | You have... | Path |
 |---|---|---|
-| Academic / researcher | Google Scholar profile URL | Path A |
-| Academic (no Scholar) | Your name or paper DOIs | Path B / C |
-| Software engineer / OSS dev | GitHub username | Path D |
-| Engineer / inventor | US patent numbers | Path E |
-| Mixed (papers + code) | Any combination | Paths A–E combined |
+| Researcher / academic | Google Scholar URL | `fetch_profile.py --scholar-url` |
+| Researcher (no Scholar) | Your name or paper DOIs | `fetch_profile.py --name` or `--dois` |
+| Software engineer / OSS dev | GitHub repos with stars | `fetch_github_citations.py` |
+| Engineer / inventor | US patent numbers | `fetch_patent_citations.py` |
+| Mixed | Papers + code + patents | Run any combination |
+
+No Scholar profile? No problem. GitHub-only or patent-only paths are fully standalone.
 
 ---
 
-## Quickstart
+## ⚡ Quickstart
 
 ```bash
 pip install pyalex scholarly requests
 ```
 
-### Path A — Academic (Google Scholar)
+**Academic (Google Scholar)**
 ```bash
 python scripts/fetch_profile.py --scholar-url "https://scholar.google.com/citations?user=XXXX"
 python scripts/fetch_citations.py --profile data/profiles/<id>.json
 python scripts/score_candidates.py --citations data/profiles/<id>_citations.json
 ```
 
-### Path B — Academic (no Scholar, search by name)
+**Open source developer (GitHub)**
 ```bash
-python scripts/fetch_profile.py --name "Jane Smith"
-python scripts/fetch_citations.py --profile data/profiles/<id>.json
-python scripts/score_candidates.py --citations data/profiles/<id>_citations.json
+# optional: set GITHUB_TOKEN for higher rate limits
+python scripts/fetch_github_citations.py --github-user yourname --author-name "Your Name"
 ```
 
-### Path C — Academic (manual DOI list)
+**Inventor (patents)**
 ```bash
-python scripts/fetch_profile.py --dois "10.1234/abc,10.5678/def" --author-name "Jane Smith"
-python scripts/fetch_citations.py --profile data/profiles/<id>.json
-python scripts/score_candidates.py --citations data/profiles/<id>_citations.json
+python scripts/fetch_patent_citations.py --patents "US10234567,US9876543" --author-name "Your Name"
 ```
 
-### Path D — GitHub / open source (no papers needed)
-```bash
-# Optional but recommended: set GITHUB_TOKEN for higher rate limits
-# $env:GITHUB_TOKEN = "your_token"
-python scripts/fetch_github_citations.py --github-user yourname --author-name "Jane Smith"
-```
-Finds: contributors who submitted PRs, issue authors, stargazers — then scores by company tier and follower count.
-
-### Path E — Patents (no papers needed)
-```bash
-python scripts/fetch_patent_citations.py --patents "US10234567,US9876543" --author-name "Jane Smith"
-```
-Finds: inventors of patents that cited your patents, ranked by company tier and patent count. No API key needed — scrapes Google Patents.
+Output lands in `data/output/` — a markdown tracker, one entry per candidate, ready to work through.
 
 ---
 
-## Output
+## 📋 What the output looks like
 
-Each path generates two files in `data/output/`:
-
-```
-{id}_candidates.md      ← ranked candidate list (academic)
-{id}_github_tracker.md  ← ranked candidate list (GitHub)
-{id}_patents_tracker.md ← ranked candidate list (patents)
-```
-
-Each candidate entry looks like:
 ```markdown
 ## 1. Dr. Jane Doe  (Score: 72)
 **Institution:** MIT CSAIL
-**h-index:** 18
-**Cited your work:** 2x   **Last cite:** 2023
-**Paper:** _Deep learning approaches to urban mapping..._
+**h-index:** 18   **Cited your work:** 2x   **Last cite:** 2023
+**Paper:** _Scalable urban mapping via multiview learning..._
 - [ ] Contacted  - [ ] Replied  - [ ] Agreed
 ```
 
----
-
-## Scoring
-
-### Academic candidates (`score_candidates.py`)
-
-| Factor | Points | Why |
-|--------|--------|-----|
-| h-index × 2 (cap 30) | 0–30 | Seniority |
-| Has institution | 10 | Filters noise |
-| Cited ≥ 2020 | 15 | Currently active in your area |
-| Cited 2017–2019 | 8 | Still relevant |
-| Works count / 10 (cap 10) | 0–10 | Productivity |
-| Cited ≥ 2 of your papers | +10 | Stronger signal |
-
-### GitHub candidates
-
-| Factor | Points | Why |
-|--------|--------|-----|
-| Contributor (PR/commit) | 30 | Deepest engagement |
-| Issue author | 20 | Real usage |
-| Stargazer | 10 | Baseline interest |
-| Followers / 20 (cap 25) | 0–25 | Developer reputation |
-| TIER1 company (Google, Meta…) | 30 | USCIS credibility |
-| University / research | 20 | Credibility |
-| Used ≥ 2 of your repos | +10 | Stronger signal |
-
-### Patent candidates
-
-| Factor | Points | Why |
-|--------|--------|-----|
-| TIER1 company assignee | 30 | USCIS credibility |
-| Any company assignee | 10–20 | Better than individual |
-| Inventor patent count / 3 (cap 20) | 0–20 | Prolific = credible |
-| Cited ≥ 2022 | 15 | Recent adoption |
-| Cited ≥ 2019 | 8 | Still recent |
-| Cited ≥ 2 of your patents | +15 | Overlapping research |
+One file. Work through it top to bottom. Check boxes as you go.
 
 ---
 
-## Architecture
+## ⚖️ How it differs from doing it manually
+
+| Manual | This |
+|---|---|
+| Open Scholar, scroll 200 names | Automated scan across papers, GitHub, patents |
+| No signal on who to prioritize | Scored by company tier, h-index, recency, engagement depth |
+| Miss GitHub-only developers entirely | GitHub path: contributors > issue authors > stargazers |
+| Miss patent inventors entirely | Patent path: Google Patents forward citations, no API key needed |
+| Spreadsheet you built by hand | Tracker with checkboxes, generated automatically |
+
+---
+
+## 🏆 Scoring
+
+Scores reflect **USCIS credibility**, not just academic prestige.
+
+**Academic**
+- h-index, institution, recency, how many of your papers they cited
+
+**GitHub**
+- PR contributor (30 pts) > issue author (20) > stargazer (10)
+- Plus: TIER1 company (Google, Meta, OpenAI…) adds 30 pts, follower count adds up to 25
+
+**Patents**
+- Assignee company tier (TIER1 = 30 pts, any company = 10–20)
+- Inventor patent count, recency, cited multiple of your patents
+
+---
+
+## 📦 Install & run
+
+```bash
+git clone https://github.com/Jasper0122/begging-for-niw-eb1a-recommenders.git
+cd begging-for-niw-eb1a-recommenders
+pip install pyalex scholarly requests
+```
+
+No API keys required. Optional: `GITHUB_TOKEN` env var for higher GitHub rate limits.
+
+---
+
+## 🤔 Why not just use ChatGPT / Google?
+
+ChatGPT can't tell you who cited your specific paper. Google can — but you'd have to do it 8 papers × 100 citations × manual filtering yourself.
+
+This tool queries OpenAlex (30M+ papers), GitHub's API, and Google Patents — and scores the results against USCIS credibility criteria automatically.
+
+---
+
+## 🗂️ Structure
 
 ```
 scripts/
-  fetch_profile.py          Step 1: get your papers (Scholar / OpenAlex / DOIs)
-  fetch_citations.py        Step 2: OpenAlex → who cited each paper
-  score_candidates.py       Step 3: rank academic citers
-  fetch_github_citations.py Steps 2+3: GitHub engagement → ranked candidates
-  fetch_patent_citations.py Steps 2+3: Google Patents forward citations → ranked candidates
+  fetch_profile.py          get your papers (Scholar / OpenAlex / manual DOIs)
+  fetch_citations.py        OpenAlex → who cited each paper
+  score_candidates.py       rank academic citers
+  fetch_github_citations.py GitHub engagement → ranked candidates
+  fetch_patent_citations.py Google Patents forward citations → ranked candidates
 
 data/
-  profiles/     raw API data (JSON, gitignored)
-  output/       tracker markdown files (gitignored)
-
-.claude/commands/
-  niw-recommender.md        Claude skill for interactive guided flow
+  profiles/   raw API cache (gitignored)
+  output/     your tracker files (gitignored)
 ```
 
 ---
 
-## Claude Skill (optional)
+## ⚠️ Known limits
 
-If you use [Claude Code](https://claude.ai/code), there's a `/niw-recommender` skill in `.claude/commands/` that:
-
-1. Asks which paths you have (Scholar / GitHub / patents)
-2. Runs the right scripts for you
-3. Presents ranked candidates with context
-4. Drafts personalized cold emails for each one
-5. Generates a tracker checklist
+- **Email finding**: outputs name + institution — finding the actual email is still manual (faculty page, Scholar, LinkedIn)
+- **Co-author check**: name-match only, does not query full co-authorship graph yet
+- **Google Scholar**: `scholarly` breaks when Google blocks scrapers — run off-peak or use a VPN
 
 ---
 
-## Known limitations
-
-- **Co-author independence**: checks name match only — does not query OpenAlex co-authorship graph yet
-- **Email finding**: outputs name + institution; finding the actual email is still manual (faculty page, Scholar profile, LinkedIn)
-- **Google Scholar fragility**: `scholarly` breaks when Google blocks scrapers; run during off-hours or use a VPN
-- **Google Patents rate limits**: adds `time.sleep()` between requests; large patent portfolios will take a few minutes
-
----
-
-## Dependencies
-
-```
-pyalex>=0.21      # OpenAlex API (academic path)
-scholarly>=1.7    # Google Scholar scraper (optional, Path A only)
-requests          # Google Patents + GitHub API
-```
-
-No API keys required for OpenAlex, Google Patents, or public GitHub repos.
-Optional: `GITHUB_TOKEN` env var for higher GitHub rate limits (60 → 5000 req/hr).
+*Your recommenders are out there. They already cited you.*
+*This just helps you find them before you run out of time.*
